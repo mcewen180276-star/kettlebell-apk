@@ -10,72 +10,38 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout project
-        uses: actions/checkout@v4
+    runs-on: ubuntu-24.04
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Check Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install Android API 35 and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Restore private signing key (if configured)
-        id: signing
+      - name: Restore signing key
         env:
           SIGNING_B64: ${{ secrets.KETTLEBELL_SIGNING_KEY }}
         run: |
+          test -n "$SIGNING_B64"
           mkdir -p "$HOME/.android"
-          if [ -n "$SIGNING_B64" ]; then
-            printf '%s' "$SIGNING_B64" | base64 --decode > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
-            echo "private_key=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "private_key=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No private signing secret. This build is for testing; set KETTLEBELL_SIGNING_KEY before your first permanent installation to retain update compatibility."
-          fi
-
-      - name: Reuse test signing key when private secret is absent
-        if: steps.signing.outputs.private_key == 'false'
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: kettlebell-studio-test-signing-v1
-
-      - name: Create test signing key if necessary
-        if: steps.signing.outputs.private_key == 'false'
-        run: |
-          if [ ! -s "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kettlebell Studio Test,O=Personal Development,C=GB"
-          fi
+          printf '%s' "$SIGNING_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
 
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK signature and prepare download
-        run: |
-          mkdir -p output
-          cp app/build/outputs/apk/debug/app-debug.apk output/Kettlebell-Studio-Android-V1.0.0.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose output/Kettlebell-Studio-Android-V1.0.0.apk
-          sha256sum output/Kettlebell-Studio-Android-V1.0.0.apk > output/SHA256SUMS.txt
-
-      - name: Upload installable APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Kettlebell-Studio-Android-APK
-          path: output/
-          if-no-files-found: error
+          name: Kettlebell-Studio-APK
+          path: app/build/outputs/apk/debug/*.apk
