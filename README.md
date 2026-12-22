@@ -1,12 +1,14 @@
-# Kettlebell Studio Android v1.0.0
+# Kettlebell Studio Android v1.0.1
 
 ## Build and install on Android via GitHub Actions
+
+**V1.0.1 build fix:** Upload the extracted contents over the current files in the existing kettlebell-apk repository. The SDK setup action now installs only the required current packages using its own absolute sdkmanager path. The application ID and signing secret are unchanged.
 
 1. Create a GitHub repository for Kettlebell Studio. Extract this ZIP and upload its **contents** to the root of the repository, including the hidden `.github/workflows/build-android.yml` folder. (Your GitHub uploader can upload the extracted folder.)
 2. **Recommended before the first install:** create a repository Actions secret named `KETTLEBELL_SIGNING_KEY`. Use the entire single-line value from the separately delivered PRIVATE signing secret text file. In GitHub: Settings → Secrets and variables → Actions → New repository secret. **Never upload the private signing text to any repository.** Keep it somewhere private and retain it for every future build. The fixed package ID and this signing key allow later versions to install over this app with their data retained.
 3. Open the repository's **Actions** tab → **Build Kettlebell Studio APK** → **Run workflow**, if the initial push hasn't already started it. If the first push built before you configured the secret, rerun after adding it.
-4. When the job succeeds, download artifact **Kettlebell-Studio-Android-APK**. Extract the artifact ZIP and install **Kettlebell-Studio-Android-V1.0.0.apk** on the phone/tablet. Android may ask you to allow installation from the app used to open the APK.
-5. No private signing secret? The workflow still builds a debug APK using a cached test key. Caches can expire; do not rely on this for permanent updates, particularly in a public repo. Use the private secret before your first permanent installation to avoid an uninstall later.
+4. When the job succeeds, download artifact **Kettlebell-Studio-Android-APK**. Extract the artifact ZIP and install **Kettlebell-Studio-Android-V1.0.1.apk** on the phone/tablet. Android may ask you to allow installation from the app used to open the APK.
+5. The workflow requires the existing private signing secret. This prevents an accidental build with the wrong key. No need to add a new secret when updating an existing repository.
 
 This project produces an actual APK from native Android Java and bundled UI assets. It is not a PWA link, browser-installed shortcut or an Android APK itself until the workflow compiles it.
 
@@ -16,7 +18,7 @@ Uses Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17, Android API 35, Build Tool
 The GitHub workflow installs the build tools and Gradle (no wrapper JAR is needed for CI). A local Android Studio debug build may use a different key; use the same personal keystore at `~/.android/debug.keystore` if you need update compatibility. Do not replace an existing unrelated keystore blindly.
 
 Package ID: `com.mcewen.kettlebellstudio`
-Version code: 1, version name: 1.0.0. Requires Android 8.0+.
+Version code: 2, version name: 1.0.1. Requires Android 8.0+.
 
 ## Included
 - 315 movements and sequences: all 258 entries from the supplied collection, 50 added combinations/complexes/flows and seven unweighted warm-up or cooldown movements.

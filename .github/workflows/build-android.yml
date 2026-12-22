@@ -10,38 +10,67 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout project
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Check Android SDK
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      # Override the action's obsolete default "tools platform-tools" package list.
+      # The action invokes sdkmanager by absolute path and exports ANDROID_HOME.
+      - name: Set up Android SDK (API 35)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: 'false'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          echo "Android API 35 and build tools are ready."
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Restore signing key
+      - name: Restore private signing key
         env:
           SIGNING_B64: ${{ secrets.KETTLEBELL_SIGNING_KEY }}
+        shell: bash
         run: |
-          test -n "$SIGNING_B64"
+          set -euo pipefail
+          if [ -z "$SIGNING_B64" ]; then
+            echo "::error::The KETTLEBELL_SIGNING_KEY repository secret is missing."
+            exit 1
+          fi
           mkdir -p "$HOME/.android"
           printf '%s' "$SIGNING_B64" | base64 --decode > "$HOME/.android/debug.keystore"
           chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
 
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Upload APK
+      - name: Verify APK signature and prepare download
+        run: |
+          mkdir -p output
+          cp app/build/outputs/apk/debug/app-debug.apk output/Kettlebell-Studio-Android-V1.0.1.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose output/Kettlebell-Studio-Android-V1.0.1.apk
+          sha256sum output/Kettlebell-Studio-Android-V1.0.1.apk > output/SHA256SUMS.txt
+
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: Kettlebell-Studio-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: Kettlebell-Studio-Android-APK
+          path: output/
+          if-no-files-found: error
