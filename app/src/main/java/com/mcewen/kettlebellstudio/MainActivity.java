@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.media.AudioAttributes;
@@ -46,11 +48,12 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/assets/index.html";
-    private static final Set<String> ASSETS = new HashSet<>(Arrays.asList("index.html", "style.css", "app.js", "data.js", "combos.js", "icon.png"));
+    private static final Set<String> ASSETS = new HashSet<>(Arrays.asList("index.html", "style.css", "app.js", "data.js", "combos.js", "ai.js", "icon.png"));
     private static final int PICK_FILE = 1001;
     private static final int SAVE_FILE = 1002;
     private static final int IMPORT_BACKUP = 1003;
     private WebView web;
+    private AiClient aiClient;
     private FrameLayout root;
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingExport;
@@ -167,6 +170,7 @@ public final class MainActivity extends Activity {
                 if (pendingSpeech != null) { speak(pendingSpeech); pendingSpeech = null; }
             } else { pendingSpeech = null; }
         }));
+        aiClient = new AiClient(this, (id,ok,payload) -> runOnUiThread(() -> eval("window.aiNativeResult && window.aiNativeResult(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(payload) + ")")));
         web.loadUrl(HOME);
     }
 
@@ -206,6 +210,18 @@ public final class MainActivity extends Activity {
     }
 
     public final class Bridge {
+        @JavascriptInterface public String aiConfig() { return aiClient.config(); }
+        @JavascriptInterface public String saveAiConfig(String provider,String model,String key) { return aiClient.save(provider,model,key); }
+        @JavascriptInterface public void clearAiConfig() { aiClient.clear(); }
+        @JavascriptInterface public void requestAi(String id,String prompt) { aiClient.request(id,prompt); }
+        @JavascriptInterface public void cancelAi(String id) { aiClient.cancel(id); }
+        @JavascriptInterface public void openAiKeyPage(String provider) { runOnUiThread(() -> openExternal(Uri.parse("openai".equals(provider) ? "https://platform.openai.com/api-keys" : "https://aistudio.google.com/api-keys"))); }
+        @JavascriptInterface public void copyText(String text) {
+            runOnUiThread(() -> {
+                ClipboardManager manager=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(manager!=null && text!=null && text.length()<=130000) manager.setPrimaryClip(ClipData.newPlainText("Kettlebell AI prompt",text));
+            });
+        }
         @JavascriptInterface public void speakCue(String cue) { runOnUiThread(() -> speak(cue)); }
         @JavascriptInterface public void stopCue() { runOnUiThread(MainActivity.this::stopSpeech); }
         @JavascriptInterface public void beep(int frequency) {
@@ -304,6 +320,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         stopSpeech();
+        if (aiClient != null) aiClient.cancelAll();
         if (tts != null) { tts.shutdown(); tts = null; }
         if (tone != null) { tone.release(); tone = null; }
         if (fileCallback != null) { fileCallback.onReceiveValue(null); fileCallback = null; }
